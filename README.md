@@ -18,20 +18,27 @@
 
 ## 📚 Table of Contents
 
-- [Web App](#web-app)
-- [Google Colab Interface](#colab-interface)
-- [Local Installation](#local-installation)
-   - [System Requirements](#requirements)
-   - [Installation](#installing)
-   - [Prediction](#predict)
-   - [Web API (Optional)](#web-api-optional)
-   - [Vercel Deployment (Optional)](#vercel-deployment-optional)
-   - [Reproducibility](#reproduce)
-   - [Fine-Tuning On Custom Data](#-fine-tuning-on-custom-data)
-   - [Docker](#-docker)
-- [Acknowledgements](#acknw)
-- [License](#license)
-- [Citations](#citations)
+- [CatPred: A Comprehensive Framework for Deep Learning In Vitro Enzyme Kinetic Parameters](#catpred-a-comprehensive-framework-for-deep-learning-in-vitro-enzyme-kinetic-parameters)
+  - [🚨 Announcements 📢](#-announcements-)
+  - [📚 Table of Contents](#-table-of-contents)
+  - [🌐 Web App ](#-web-app-)
+  - [🌐 Google Colab Interface ](#-google-colab-interface-)
+  - [💻 Local Installation ](#-local-installation-)
+    - [🖥️ System Requirements ](#️-system-requirements-)
+    - [📥 Installation ](#-installation-)
+      - [Installing and Downloading Pre-trained Models (~10 mins)](#installing-and-downloading-pre-trained-models-10-mins)
+    - [🐳 Docker](#-docker)
+    - [🔮 Prediction ](#-prediction-)
+    - [🌍 Web API (Optional)](#-web-api-optional)
+    - [▲ Vercel Deployment (Optional) ](#-vercel-deployment-optional-)
+      - [Deploy a Modal endpoint for Vercel](#deploy-a-modal-endpoint-for-vercel)
+    - [🔄 Reproducing Publication Results ](#-reproducing-publication-results-)
+      - [1. Quick Method ⚡](#1-quick-method-)
+      - [2. Prediction Method 🛠️](#2-prediction-method-️)
+      - [3. Training Method 🏋️](#3-training-method-️)
+  - [🙏 Acknowledgements ](#-acknowledgements-)
+  - [📜 License ](#-license-)
+  - [📖 Citations ](#-citations-)
 
 ---
 
@@ -85,7 +92,7 @@ wget -c --tries=5 --timeout=30 https://catpred.s3.us-east-1.amazonaws.com/capsul
 wget -c --tries=5 --timeout=30 https://catpred.s3.amazonaws.com/capsule_data_update.tar.gz
 tar -xzf capsule_data_update.tar.gz
 git clone https://github.com/maranasgroup/CatPred.git
-cd catpred
+cd CatPred
 conda env create -f environment.yml
 conda activate catpred
 pip install -e .
