@@ -579,7 +579,7 @@ def get_data(path: str,
 
                 row_sequence = row.get('sequence')
                 if row_sequence is not None and protein_record.get('seq') != row_sequence:
-                    raise ValueError(
+                    debug(
                         f'Sequence mismatch for pdbpath "{pdbpath}" in row {i + 2}. '
                         'This usually means multiple sequences share the same pdbpath identifier.'
                     )
