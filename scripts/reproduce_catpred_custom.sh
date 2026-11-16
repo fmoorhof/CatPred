@@ -14,9 +14,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 # ---------------------------------------------------------------------------
-# CUSTOM DATA-SPLIT BLOCK
-# Replace only this block when the custom split is provided.
-# Paths are relative to the CatPred directory.
+# Default CatPred DATA-SPLIT BLOCK
 # ---------------------------------------------------------------------------
 DATA_DIR="../data/CatPred-DB/data/kcat"
 TRAIN_FILE="$DATA_DIR/kcat-random_trainval.csv"
@@ -25,7 +23,19 @@ TEST_FILE="$DATA_DIR/kcat-random_test.csv"
 PROTEIN_RECORDS_FILE="$DATA_DIR/kcat_max_wt_singleSeqs_wpdbs_pdbrecords.json.gz"
 # ---------------------------------------------------------------------------
 
-RUN_DIR="../data/results/custom_catpred"
+# ---------------------------------------------------------------------------
+# CUSTOM DATA-SPLIT BLOCK
+# Replace only this block when the custom split is provided.
+# Paths are relative to the CatPred directory.
+# ---------------------------------------------------------------------------
+DATA_DIR="../data/CatPred-DB/data/kcat/HierCluVal"
+TRAIN_FILE="$DATA_DIR/random_cluster_train.csv"
+VAL_FILE="$DATA_DIR/random_cluster_val.csv"
+TEST_FILE="$DATA_DIR/test.csv"
+# ---------------------------------------------------------------------------
+
+
+RUN_DIR="../data/results/custom_catpred_random_cluster"
 CHECKPOINT_DIR="$RUN_DIR/checkpoints"
 PREDICTIONS_DIR="$RUN_DIR/predictions"
 ANALYSIS_DIR="$RUN_DIR/analysis"

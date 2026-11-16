@@ -329,6 +329,22 @@ Run using:
 
 For all results pertaining to CatPred, UniKP, DLKcat, and Baseline models, this method trains everything from scratch. Then, it uses the trained checkpoints to make predictions and analyzes them to reproduce results of the publications, including all main and supplementary figures.
 
+#### Comparing custom runs
+
+To compare the metrics from every `logs/analysis.log` below a run directory, run:
+
+```bash
+conda run -n catpred python scripts/plot_analysis_logs.py ../data/results
+```
+
+The figure is written to `../data/results/analysis_log_comparison.png` by default. A
+different directory or output path can be supplied, for example:
+
+```bash
+conda run -n catpred python scripts/plot_analysis_logs.py ../data/results \
+    --output ../data/results/custom_comparison.png
+```
+
 ---
 
 ## 🙏 Acknowledgements <a name="acknw"></a>
