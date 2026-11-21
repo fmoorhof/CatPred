@@ -13,7 +13,7 @@ import pandas as pd
 
 
 METRICS = ("R2", "MAE", "p1mag")
-SECTION_ORDER = ("OVERALL", "OOD_CLUSTER_99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
+SECTION_ORDER = ("OVERALL", "99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
 SUMMARY_PATTERN = re.compile(
     r"^(?P<metric>R2|MAE|p1mag)\s*:\s*"
     r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
@@ -79,17 +79,18 @@ def plot_results(results: pd.DataFrame, output_path: Path) -> None:
         plot_data = results.pivot(index="run", columns="section", values=metric).reindex(
             index=runs, columns=sections
         )
-        plot_data.plot.bar(ax=axis, width=0.85)
+        plot_data.plot.bar(ax=axis, width=0.85, legend=False)
         axis.set_ylabel(metric)
-        axis.set_title(f"{metric} comparison")
+        # axis.set_title(f"{metric} comparison")
         axis.grid(axis="y", alpha=0.25)
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
-        axis.legend(title="Evaluation set", loc="best")
 
-    axes[-1].set_xlabel("Run")
-    axes[-1].tick_params(axis="x", rotation=35)
-    figure.suptitle("CatPred analysis.log comparison", fontsize=14, fontweight="bold")
+    axes[0].legend(title="OOD cluster", loc="best", frameon=False)
+    axes[-1].set_xlabel("Sampler")
+    axes[-1].set_xticklabels([run.removeprefix("custom_catpred_") for run in runs])
+    # axes[-1].tick_params(axis="x", rotation=90)
+    # figure.suptitle("CatPred analysis.log comparison", fontsize=14, fontweight="bold")
     figure.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output_path, dpi=300, bbox_inches="tight")
@@ -113,12 +114,12 @@ def main() -> None:
         "--output",
         type=Path,
         default=None,
-        help="Output image path (default: <run_dir>/analysis_log_comparison.png)",
+        help="Output image path (default: <run_dir>/custom_split_comparison.png)",
     )
     args = parser.parse_args()
 
     run_dir = args.run_dir.resolve()
-    output_path = (args.output or run_dir / "analysis_log_comparison.png").resolve()
+    output_path = (args.output or run_dir / "custom_split_comparison.png").resolve()
     results = collect_results(run_dir)
     plot_results(results, output_path)
     print(f"Plotted {results['run'].nunique()} runs from {len(results)} summaries.")

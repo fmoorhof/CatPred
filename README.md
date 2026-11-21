@@ -36,6 +36,7 @@
       - [1. Quick Method ⚡](#1-quick-method-)
       - [2. Prediction Method 🛠️](#2-prediction-method-️)
       - [3. Training Method 🏋️](#3-training-method-️)
+      - [Comparing custom runs](#comparing-custom-runs)
   - [🙏 Acknowledgements ](#-acknowledgements-)
   - [📜 License ](#-license-)
   - [📖 Citations ](#-citations-)
@@ -331,14 +332,7 @@ For all results pertaining to CatPred, UniKP, DLKcat, and Baseline models, this 
 
 #### Comparing custom runs
 
-To compare the metrics from every `logs/analysis.log` below a run directory, run:
-
-```bash
-conda run -n catpred python scripts/plot_analysis_logs.py ../data/results
-```
-
-The figure is written to `../data/results/analysis_log_comparison.png` by default. A
-different directory or output path can be supplied, for example:
+To compare the metrics from every `logs/analysis.log` below a run directory, run from project root:
 
 ```bash
 conda run -n catpred python scripts/plot_analysis_logs.py ../data/results \
