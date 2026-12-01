@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Plot metric summaries from all analysis.log files below a run directory."""
+# python scripts/plot_analysis_logs.py ../data/results
 
 from __future__ import annotations
 
@@ -12,10 +13,10 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 
-METRICS = ("R2", "MAE", "p1mag")
-SECTION_ORDER = ("OVERALL", "99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
+METRICS = ("R2", "Spearman")
+SECTION_ORDER = ("OVERALL", "OOD_CLUSTER_99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
 SUMMARY_PATTERN = re.compile(
-    r"^(?P<metric>R2|MAE|p1mag)\s*:\s*"
+    r"^(?P<metric>R2|Spearman)\s*:\s*"
     r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 )
 
@@ -119,7 +120,7 @@ def main() -> None:
     args = parser.parse_args()
 
     run_dir = args.run_dir.resolve()
-    output_path = (args.output or run_dir / "custom_split_comparison.png").resolve()
+    output_path = (args.output or run_dir / "hold_out_comparison.png").resolve()
     results = collect_results(run_dir)
     plot_results(results, output_path)
     print(f"Plotted {results['run'].nunique()} runs from {len(results)} summaries.")

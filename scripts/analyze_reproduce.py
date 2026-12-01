@@ -1,12 +1,13 @@
 import pandas as pd
 import numpy as np
-from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.metrics import r2_score
 from scipy import stats
 import argparse
 import sys
 
 # Define constants for cluster levels
 CLUSTER_LEVELS = [99, 80, 60, 40]
+FINAL_METRICS = ('R2', 'Spearman')
 
 def get_ood_indices(train_clusters, test_clusters):
     """
@@ -30,13 +31,17 @@ def compute_metrics(y_true, y_pred):
         y_pred (pd.Series): Predicted values.
 
     Returns:
-        dict: Dictionary containing MAE, R2, and p1mag metrics.
+        dict: Dictionary containing the final R2 and Spearman metrics.
     """
-    mae = mean_absolute_error(y_true, y_pred)
     r2 = r2_score(y_true, y_pred)
+    spearman = stats.spearmanr(y_true, y_pred).statistic
+    return {'R2': r2, 'Spearman': spearman}
+
+
+def compute_p1mag(y_true, y_pred):
+    """Compute the percentage of predictions with absolute error below one."""
     errors = np.abs(y_true - y_pred)
-    p1mag = len(errors[errors < 1]) * 100 / len(errors)
-    return {'MAE': mae, 'R2': r2, 'p1mag': p1mag}
+    return len(errors[errors < 1]) * 100 / len(errors)
 
 def process_file(train_file, ground_truth_file, prediction_file, target_column_prefix):
     """
@@ -99,7 +104,7 @@ def calculate_stats(results_list):
     stats_dict = {}
     for key in results_list[0].keys():
         stats_dict[key] = {}
-        for metric in ['MAE', 'R2', 'p1mag']:
+        for metric in FINAL_METRICS:
             values = [d[key][metric] for d in results_list]
             mean = np.mean(values)
             stderr = stats.sem(values)
@@ -117,7 +122,7 @@ def print_results(stats_dict):
     for dataset in stats_dict.keys():
         print(f"\n{dataset.upper()}:")
         print("-----------------")
-        for metric in ['R2', 'MAE', 'p1mag']:
+        for metric in FINAL_METRICS:
             mean = stats_dict[dataset][metric]['mean']
             stderr = stats_dict[dataset][metric]['stderr']
             print(f"{metric:<5}: {mean:.4f} ± {stderr:.4f}")
@@ -132,11 +137,10 @@ def output_results_csv(stats_dict, output_file):
     """
     # Prepare data for DataFrame
     data = {
-        'Metric': ['R2_mean', 'R2_stderr', 'MAE_mean', 'MAE_stderr', 'p1mag_mean', 'p1mag_stderr'],
+        'Metric': ['R2_mean', 'R2_stderr', 'Spearman_mean', 'Spearman_stderr'],
         'Heldout': [
             stats_dict['overall']['R2']['mean'], stats_dict['overall']['R2']['stderr'],
-            stats_dict['overall']['MAE']['mean'], stats_dict['overall']['MAE']['stderr'],
-            stats_dict['overall']['p1mag']['mean'], stats_dict['overall']['p1mag']['stderr']
+            stats_dict['overall']['Spearman']['mean'], stats_dict['overall']['Spearman']['stderr']
         ]
     }
 
@@ -146,8 +150,7 @@ def output_results_csv(stats_dict, output_file):
         if cluster_key in stats_dict:
             data[f'CLUSTER_{N}'] = [
                 stats_dict[cluster_key]['R2']['mean'], stats_dict[cluster_key]['R2']['stderr'],
-                stats_dict[cluster_key]['MAE']['mean'], stats_dict[cluster_key]['MAE']['stderr'],
-                stats_dict[cluster_key]['p1mag']['mean'], stats_dict[cluster_key]['p1mag']['stderr']
+                stats_dict[cluster_key]['Spearman']['mean'], stats_dict[cluster_key]['Spearman']['stderr']
             ]
 
     # Create DataFrame

@@ -4,6 +4,7 @@ from tqdm import trange
 import torch
 import numpy as np
 import torch.nn as nn
+from scipy.stats import spearmanr
 
 from sklearn.metrics import auc, mean_absolute_error, mean_squared_error, precision_recall_curve, r2_score,\
     roc_auc_score, accuracy_score, log_loss, f1_score, matthews_corrcoef
@@ -21,6 +22,7 @@ def get_metric_func(metric: str) -> Callable[[Union[List[int], List[float]], Lis
     * :code:`mse`: Mean squared error
     * :code:`mae`: Mean absolute error
     * :code:`r2`: Coefficient of determination R\ :superscript:`2`
+    * :code:`spearman`: Spearman rank correlation coefficient
     * :code:`accuracy`: Accuracy (using a threshold to binarize predictions)
     * :code:`cross_entropy`: Cross entropy
     * :code:`binary_cross_entropy`: Binary cross entropy
@@ -56,6 +58,9 @@ def get_metric_func(metric: str) -> Callable[[Union[List[int], List[float]], Lis
 
     if metric == 'r2':
         return r2_score
+
+    if metric == 'spearman':
+        return spearman
 
     if metric == 'accuracy':
         return accuracy
@@ -117,6 +122,17 @@ def rmse(targets: List[float], preds: List[float]) -> float:
     :return: The computed rmse.
     """
     return np.sqrt(mean_squared_error(targets, preds))
+
+
+def spearman(targets: List[float], preds: List[float]) -> float:
+    """
+    Computes the Spearman rank correlation coefficient.
+
+    :param targets: A list of targets.
+    :param preds: A list of predictions.
+    :return: The Spearman rank correlation coefficient.
+    """
+    return float(spearmanr(targets, preds).statistic)
 
 
 def bounded_rmse(targets: List[float], preds: List[float], gt_targets: List[bool] = None, lt_targets: List[bool] = None) -> float:
