@@ -89,7 +89,7 @@ def plot_results(results: pd.DataFrame, output_path: Path) -> None:
 
     axes[0].legend(title="OOD cluster", loc="best", frameon=False)
     axes[-1].set_xlabel("Sampler")
-    axes[-1].set_xticklabels([run.removeprefix("custom_catpred_") for run in runs])
+    axes[-1].set_xticklabels([re.compile(r"^[0-9]:").sub("", run) for run in runs], rotation=360)
     # axes[-1].tick_params(axis="x", rotation=90)
     # figure.suptitle("CatPred analysis.log comparison", fontsize=14, fontweight="bold")
     figure.tight_layout()

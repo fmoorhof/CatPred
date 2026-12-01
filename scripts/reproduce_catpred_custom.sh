@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# set -euo pipefail
+set -euo pipefail
 
 # CatPred-only training, prediction, and analysis pipeline.
 # Run this script from the CatPred directory:
-#   bash ./scripts/reproduce_catpred_custom.sh training
+# bash ./scripts/reproduce_catpred_custom.sh training
+# Run this script to plot the results from all samples of a directory:
+# python scripts/plot_analysis_logs.py ../data/results
 
 if [[ "${CONDA_DEFAULT_ENV:-}" != "catpred" ]]; then
     echo "Activate the catpred conda environment first: conda activate catpred" >&2
@@ -16,33 +18,38 @@ cd "$ROOT_DIR"
 # ---------------------------------------------------------------------------
 # Default CatPred DATA-SPLIT BLOCK
 # ---------------------------------------------------------------------------
-DATA_DIR="../data/CatPred-DB/data/kcat"
+DATA_DIR="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat"
 TRAIN_FILE="$DATA_DIR/kcat-random_trainval.csv"
 VAL_FILE="$DATA_DIR/kcat-random_val.csv"
 TEST_FILE="$DATA_DIR/kcat-random_test.csv"
 PROTEIN_RECORDS_FILE="$DATA_DIR/kcat_max_wt_singleSeqs_wpdbs_pdbrecords.json.gz"
 # ---------------------------------------------------------------------------
 
+# CatPred on our Hold Out test set
+DATA_DIR2="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet"
+TEST_FILE="$DATA_DIR2/test.csv"
+
 # ---------------------------------------------------------------------------
 # CUSTOM DATA-SPLIT BLOCK
 # Replace only this block when the custom split is provided.
 # Paths are relative to the CatPred directory.
 # ---------------------------------------------------------------------------
-DATA_DIR="../data/CatPred-DB/data/kcat/HierCluVal"
-TRAIN_FILE="$DATA_DIR/random_cluster_train.csv"
-VAL_FILE="$DATA_DIR/random_cluster_val.csv"
+SAMPLER="${SAMPLER:-catpred}"
+DATA_DIR="${CATPRED_CUSTOM_DATA_DIR:-/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet}"
+TRAIN_FILE="$DATA_DIR/${SAMPLER}_train.csv"
+VAL_FILE="$DATA_DIR/${SAMPLER}_val.csv"
 TEST_FILE="$DATA_DIR/test.csv"
 # ---------------------------------------------------------------------------
 
+RUN_DIR="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/results_custom_catpred_randomHOtestSet/${SAMPLER}"
 
-RUN_DIR="../data/results/custom_catpred_random_cluster"
 CHECKPOINT_DIR="$RUN_DIR/checkpoints"
 PREDICTIONS_DIR="$RUN_DIR/predictions"
 ANALYSIS_DIR="$RUN_DIR/analysis"
 LOG_DIR="$RUN_DIR/logs"
 
 ENSEMBLE_SIZE=3
-EPOCHS=30
+EPOCHS=30  # 30
 BATCH_SIZE=16
 SEQ_EMBED_DIM=36
 SEQ_SELF_ATTN_NHEADS=6
@@ -59,7 +66,8 @@ run_training() {
         --separate_val_path "$VAL_FILE" \
         --smiles_columns reactant_smiles \
         --target_columns log10kcat_max \
-        --extra_metrics mae mse r2 \
+        --metric r2 \
+        --extra_metrics spearman \
         --ensemble_size "$ENSEMBLE_SIZE" \
         --seq_embed_dim "$SEQ_EMBED_DIM" \
         --seq_self_attn_nheads "$SEQ_SELF_ATTN_NHEADS" \
@@ -87,7 +95,7 @@ run_prediction() {
 }
 
 run_analysis() {
-    echo "Starting CatPred analysis..."
+    echo "Starting CatPred analysis for $SAMPLER..."
     python ./scripts/analyze_reproduce.py \
         kcat \
         "$TRAIN_FILE" \
