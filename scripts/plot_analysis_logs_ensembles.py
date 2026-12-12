@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot ensemble summaries with member-standard-deviation bars from quiet.log."""
+"""Plot ensemble summaries with member standard deviations from analysis.log."""
 # python scripts/plot_analysis_logs_ensembles.py ../data/results
 
 from __future__ import annotations
@@ -20,6 +20,10 @@ METRICS = ("R2", "Spearman")
 SECTION_ORDER = ("OVERALL", "OOD_CLUSTER_99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
 SUMMARY_PATTERN = re.compile(
     r"^(?P<metric>R2|Spearman)\s*:\s*"
+    r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
+)
+MEMBER_STD_PATTERN = re.compile(
+    r"^(?P<metric>R2|Spearman)\s+ensemble member SD\s*:\s*"
     r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
 )
 FOLD_PATTERN = re.compile(r"Fold\s+(?P<fold>\d+)", re.IGNORECASE)
@@ -45,6 +49,12 @@ def parse_analysis_log(log_path: Path) -> Dict[str, Dict[str, float]]:
         match = SUMMARY_PATTERN.match(stripped)
         if match and section is not None:
             results[section][match.group("metric")] = float(match.group("value"))
+            continue
+
+        member_std_match = MEMBER_STD_PATTERN.match(stripped)
+        if member_std_match and section is not None:
+            metric = member_std_match.group("metric")
+            results[section][f"{metric}_std"] = float(member_std_match.group("value"))
 
     missing = [
         f"{section}/{metric}"
@@ -105,14 +115,17 @@ def collect_results(run_dir: Path) -> pd.DataFrame:
         except (OSError, UnicodeError, ValueError) as error:
             raise ValueError(f"Could not parse {log_path}: {error}") from error
 
+        needs_quiet_fallback = any(
+            f"{metric}_std" not in parsed.get("OVERALL", {}) for metric in METRICS
+        )
         quiet_log = log_path.parent.parent / "checkpoints" / "quiet.log"
         model_metrics: Dict[str, List[float]] = {}
-        if quiet_log.is_file():
+        if needs_quiet_fallback and quiet_log.is_file():
             try:
                 model_metrics = parse_ensemble_model_metrics(quiet_log)
             except (OSError, UnicodeError, ValueError) as error:
                 raise ValueError(f"Could not parse {quiet_log}: {error}") from error
-        else:
+        elif needs_quiet_fallback:
             warnings.warn(
                 f"No ensemble quiet.log found for {log_path.parent.parent}; "
                 "OVERALL error bars will be omitted.",
@@ -123,10 +136,14 @@ def collect_results(run_dir: Path) -> pd.DataFrame:
         for section, metrics in parsed.items():
             row: Dict[str, object] = {"run": run_name, "section": section, **metrics}
             for metric in METRICS:
-                # quiet.log reports member metrics for the overall test set only.
-                member_scores = model_metrics.get(metric, []) if section == "OVERALL" else []
+                member_std = metrics.get(f"{metric}_std")
+                if member_std is None and section == "OVERALL":
+                    member_scores = model_metrics.get(metric, [])
+                    member_std = (
+                        statistics.pstdev(member_scores) if member_scores else float("nan")
+                    )
                 row[f"{metric}_std"] = (
-                    statistics.pstdev(member_scores) if member_scores else float("nan")
+                    member_std if member_std is not None else float("nan")
                 )
             rows.append(row)
 
