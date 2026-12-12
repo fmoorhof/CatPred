@@ -339,6 +339,24 @@ conda run -n catpred python scripts/plot_analysis_logs.py ../data/results \
     --output ../data/results/custom_comparison.png
 ```
 
+#### Running custom samplers locally
+
+To run the custom sampler splits from one machine without `qsub`, activate the
+`catpred` environment and run the local launcher from the `CatPred` directory:
+
+```bash
+conda activate catpred
+bash scripts/run_custom_samplers.sh
+```
+
+The launcher finds `*_train.csv` files in
+`../data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet` by default, checks
+that each has a matching `*_val.csv` and that the directory contains `test.csv`,
+then runs the samplers in batches of at most three. Each sampler's output is
+written to `../data/results_ensamble/<sampler>/job.log`. To use another input
+directory or log location, set `CATPRED_CUSTOM_DATA_DIR` or
+`CATPRED_LOCAL_LOG_DIR` before running the launcher.
+
 ---
 
 ## 🙏 Acknowledgements <a name="acknw"></a>

@@ -74,9 +74,15 @@ def process_file(train_file, ground_truth_file, prediction_file, target_column_p
     # Compute OOD performance for different cluster levels
     for N in CLUSTER_LEVELS:
         cluster_col = f'sequence_{N}cluster'
-        merged_cluster_col = f'{cluster_col}_true'
 
-        if cluster_col not in train_df.columns or merged_cluster_col not in merged_df.columns:
+        if cluster_col not in train_df.columns or cluster_col not in gt_df.columns:
+            print(f"Warning: {cluster_col} not found in the dataset.")
+            continue
+
+        merged_cluster_col = (
+            f'{cluster_col}_true' if cluster_col in pred_df.columns else cluster_col
+        )
+        if merged_cluster_col not in merged_df.columns:
             print(f"Warning: {cluster_col} not found in the dataset.")
             continue
 
