@@ -26,7 +26,7 @@ PROTEIN_RECORDS_FILE="$DATA_DIR/kcat_max_wt_singleSeqs_wpdbs_pdbrecords.json.gz"
 # ---------------------------------------------------------------------------
 
 # CatPred on our Hold Out test set
-DATA_DIR2="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet"
+DATA_DIR2="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/Hyperparameter_experiment/seed_52"
 TEST_FILE="$DATA_DIR2/test.csv"
 
 # ---------------------------------------------------------------------------
@@ -34,21 +34,21 @@ TEST_FILE="$DATA_DIR2/test.csv"
 # Replace only this block when the custom split is provided.
 # Paths are relative to the CatPred directory.
 # ---------------------------------------------------------------------------
-SAMPLER="${SAMPLER:-catpred}"
-DATA_DIR="${CATPRED_CUSTOM_DATA_DIR:-/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet}"
+SAMPLER="${SAMPLER:-group}"
+DATA_DIR="${CATPRED_CUSTOM_DATA_DIR:-/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/CatPred-DB/data/kcat/Hyperparameter_experiment/seed_52}"
 TRAIN_FILE="$DATA_DIR/${SAMPLER}_train.csv"
 VAL_FILE="$DATA_DIR/${SAMPLER}_val.csv"
 TEST_FILE="$DATA_DIR/test.csv"
 # ---------------------------------------------------------------------------
 
-RUN_DIR="/raid/data/fmoorhof/PhD/Data/Repositories/Playground/catpred_pipeline/data/results_custom_catpred_randomHOtestSet/${SAMPLER}"
+RUN_DIR="${CATPRED_RUN_DIR:-$ROOT_DIR/../data/results_hyperparameter/$(basename "$DATA_DIR")/$SAMPLER}"
 
 CHECKPOINT_DIR="$RUN_DIR/checkpoints"
 PREDICTIONS_DIR="$RUN_DIR/predictions"
 ANALYSIS_DIR="$RUN_DIR/analysis"
 LOG_DIR="$RUN_DIR/logs"
 
-ENSEMBLE_SIZE=3
+ENSEMBLE_SIZE=1
 EPOCHS=30  # 30
 BATCH_SIZE=16
 SEQ_EMBED_DIM=36
@@ -56,9 +56,26 @@ SEQ_SELF_ATTN_NHEADS=6
 
 mkdir -p "$CHECKPOINT_DIR" "$PREDICTIONS_DIR" "$ANALYSIS_DIR" "$LOG_DIR"
 
+run_logged() {
+    local phase="$1"
+    local log_file="$2"
+    local status
+    shift 2
+
+    if "$@" >"$log_file" 2>&1; then
+        return 0
+    else
+        status=$?
+        printf '%s failed (exit status=%s). Last 40 lines of %s:\n' \
+            "$phase" "$status" "$log_file" >&2
+        tail -n 40 "$log_file" >&2
+        return "$status"
+    fi
+}
+
 run_training() {
     echo "Starting CatPred training..."
-    python train.py \
+    run_logged "Training" "$LOG_DIR/training.log" python train.py \
         --protein_records_path "$PROTEIN_RECORDS_FILE" \
         --data_path "$TRAIN_FILE" \
         --dataset_type regression \
@@ -75,34 +92,31 @@ run_training() {
         --batch_size "$BATCH_SIZE" \
         --save_dir "$CHECKPOINT_DIR" \
         --epochs "$EPOCHS" \
-        --add_esm_feats \
-        > "$LOG_DIR/training.log" 2>&1
+        --add_esm_feats
     echo "Training completed. Log: $LOG_DIR/training.log"
 }
 
 run_prediction() {
     echo "Starting CatPred prediction..."
-    python predict.py \
+    run_logged "Prediction" "$LOG_DIR/prediction.log" python predict.py \
         --protein_records_path "$PROTEIN_RECORDS_FILE" \
         --test_path "$TEST_FILE" \
         --smiles_columns reactant_smiles \
         --preds_path "$PREDICTIONS_DIR/kcat_predictions.csv" \
         --checkpoint_dir "$CHECKPOINT_DIR" \
         --individual_ensemble_predictions \
-        --batch_size "$BATCH_SIZE" \
-        > "$LOG_DIR/prediction.log" 2>&1
+        --batch_size "$BATCH_SIZE"
     echo "Prediction completed: $PREDICTIONS_DIR/kcat_predictions.csv"
 }
 
 run_analysis() {
     echo "Starting CatPred analysis for $SAMPLER..."
-    python ./scripts/analyze_reproduce.py \
+    run_logged "Analysis" "$LOG_DIR/analysis.log" python ./scripts/analyze_reproduce.py \
         kcat \
         "$TRAIN_FILE" \
         "$TEST_FILE" \
         "$ANALYSIS_DIR/kcat_summary.csv" \
-        "$PREDICTIONS_DIR/kcat_predictions.csv" \
-        > "$LOG_DIR/analysis.log" 2>&1
+        "$PREDICTIONS_DIR/kcat_predictions.csv"
     echo "Analysis completed: $ANALYSIS_DIR/kcat_summary.csv"
 }
 

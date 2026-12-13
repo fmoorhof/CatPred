@@ -4,10 +4,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CATPRED_DIR="${CATPRED_PROJECT_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 REPRO_SCRIPT="${CATPRED_REPRO_SCRIPT:-$SCRIPT_DIR/reproduce_catpred_custom.sh}"
-DEFAULT_DATA_DIR="$CATPRED_DIR/../data/CatPred-DB/data/kcat/HierCluVal_randomHOtestSet"
+DEFAULT_DATA_DIR="$CATPRED_DIR/../data/CatPred-DB/data/kcat/Hyperparameter_experiment/seed_52"
 DATA_DIR="${CATPRED_CUSTOM_DATA_DIR:-$DEFAULT_DATA_DIR}"
-LOG_DIR="${CATPRED_LOCAL_LOG_DIR:-$CATPRED_DIR/../data/results_ensamble/}"
-MAX_PARALLEL=3
+LOG_DIR="${CATPRED_LOCAL_LOG_DIR:-$CATPRED_DIR/../data/results_hyperparameter/seed_52}"
+MAX_PARALLEL=1
 
 if [[ $# -ne 0 ]]; then
     echo "Usage: $0" >&2
@@ -79,6 +79,7 @@ for ((start = 0; start < ${#samplers[@]}; start += MAX_PARALLEL)); do
             printf 'Starting sampler=%s on %s\n' "$sampler" "$(hostname)"
             SAMPLER="$sampler" \
                 CATPRED_CUSTOM_DATA_DIR="$DATA_DIR" \
+                CATPRED_RUN_DIR="$LOG_DIR/$sampler" \
                 CATPRED_PROJECT_DIR="$CATPRED_DIR" \
                 CATPRED_REPRO_SCRIPT="$REPRO_SCRIPT" \
                 bash "$REPRO_SCRIPT" training
