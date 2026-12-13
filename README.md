@@ -339,6 +339,15 @@ conda run -n catpred python scripts/plot_analysis_logs.py ../data/results \
     --output ../data/results/custom_comparison.png
 ```
 
+The command also saves a separate `custom_comparison_statistical_comparison.png`.
+When results are organized under matched `seed_N` directories, this plot uses a
+Friedman omnibus test (paired Wilcoxon when comparing two methods) and
+all-pairs Holm-adjusted paired Wilcoxon comparisons within each metric/section,
+with the plot focused on differences from the best mean method. It uses exact
+paired Wilcoxon p-values for up to 16 non-zero paired differences, and reports
+when matched seed-level replicates are unavailable; ensemble members are
+treated as descriptive variability, not independent replicates.
+
 #### Running custom samplers locally
 
 To run the custom sampler splits from one machine without `qsub`, activate the

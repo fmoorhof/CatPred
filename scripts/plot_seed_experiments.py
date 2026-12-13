@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot mean metric summaries with standard-deviation bars across seeded runs."""
+"""Plot seeded metric summaries and matched-seed statistical comparisons."""
 # python scripts/plot_seed_experiments.py ../data/results_seed_experiment
 
 from __future__ import annotations
@@ -12,10 +12,14 @@ from typing import Dict, List, Optional
 import matplotlib.pyplot as plt
 import pandas as pd
 
+if __package__:
+    from .statistical_comparison import plot_statistical_comparison, seed_from_path
+else:
+    from statistical_comparison import plot_statistical_comparison, seed_from_path
+
 
 METRICS = ("R2", "Spearman")
 SECTION_ORDER = ("OVERALL", "OOD_CLUSTER_99", "OOD_CLUSTER_80", "OOD_CLUSTER_60", "OOD_CLUSTER_40")
-SEED_PATTERN = re.compile(r"seed_\d+")
 SUMMARY_PATTERN = re.compile(
     r"^(?P<metric>R2|Spearman)\s*:\s*"
     r"(?P<value>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
@@ -65,10 +69,7 @@ def collect_results(run_dir: Path) -> pd.DataFrame:
             raise ValueError(f"Could not parse {log_path}: {error}") from error
 
         run_name = log_path.parent.parent.name
-        seed = next(
-            (parent.name for parent in log_path.parents if SEED_PATTERN.fullmatch(parent.name)),
-            None,
-        )
+        seed = seed_from_path(log_path)
         for section, metrics in parsed.items():
             rows.append({"seed": seed, "run": run_name, "section": section, **metrics})
 
@@ -119,7 +120,10 @@ def plot_results(results: pd.DataFrame, output_path: Path) -> None:
 def main() -> None:
     default_run_dir = Path(__file__).resolve().parents[2] / "data" / "results_seed_experiment"
     parser = argparse.ArgumentParser(
-        description="Plot mean metrics with standard-deviation error bars across seeded runs."
+        description=(
+            "Plot mean metrics with standard-deviation bars and matched-seed statistical "
+            "comparisons."
+        )
     )
     parser.add_argument(
         "run_dir",
@@ -133,7 +137,10 @@ def main() -> None:
         "--output",
         type=Path,
         default=None,
-        help="Output image path (default: <run_dir>/seed_experiment_comparison.png)",
+        help=(
+            "Performance plot path; a statistical comparison plot is saved alongside it "
+            "(default: <run_dir>/seed_experiment_comparison.png)"
+        ),
     )
     args = parser.parse_args()
 
@@ -141,6 +148,10 @@ def main() -> None:
     output_path = (args.output or run_dir / "seed_experiment_comparison.png").resolve()
     results = collect_results(run_dir)
     plot_results(results, output_path)
+    statistics_path = output_path.with_name(
+        f"{output_path.stem}_statistical_comparison{output_path.suffix}"
+    )
+    plot_statistical_comparison(results, statistics_path, METRICS, SECTION_ORDER)
     seed_count = results["seed"].nunique()
     seed_summary = f" across {seed_count} seeds" if seed_count else ""
     print(
@@ -148,6 +159,7 @@ def main() -> None:
         f"from {len(results)} summaries."
     )
     print(f"Saved figure to {output_path}")
+    print(f"Saved statistical comparison to {statistics_path}")
 
 
 if __name__ == "__main__":
