@@ -1,4 +1,4 @@
-"""Paired, seed-level statistical comparisons for sampler result plots."""
+"""Kruskal-Wallis/Dunn tests for independent, seed-level sampler comparisons."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple, cast
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -21,7 +21,7 @@ ALPHA = 0.05
 
 @dataclass(frozen=True)
 class MethodEffect:
-    """Paired difference from the best method for one sampler."""
+    """Difference in mean performance from the best method."""
 
     method: str
     n: int
@@ -40,7 +40,7 @@ class StatisticalComparison:
     effects: List[MethodEffect]
     omnibus_name: Optional[str]
     omnibus_p: Optional[float]
-    n_complete: int
+    n_observations: int
     message: Optional[str] = None
 
 
@@ -52,29 +52,58 @@ def seed_from_path(path: Path) -> Optional[str]:
     )
 
 
-def _paired_wilcoxon(left: np.ndarray, right: np.ndarray) -> float:
-    differences = left - right
-    differences = differences[differences != 0]
-    if differences.size == 0:
-        return 1.0
-    if differences.size <= 16:
-        ranks = stats.rankdata(np.abs(differences), method="average")
-        possible_sums = np.zeros(1, dtype=float)
-        for rank in ranks:
-            possible_sums = np.concatenate((possible_sums, possible_sums + rank))
-        observed_positive_sum = float(ranks[differences > 0].sum())
-        total_rank_sum = float(ranks.sum())
-        observed_statistic = min(
-            observed_positive_sum, total_rank_sum - observed_positive_sum
-        )
-        tolerance = np.finfo(float).eps * max(1.0, total_rank_sum) * 4
-        extreme = (possible_sums <= observed_statistic + tolerance) | (
-            possible_sums >= total_rank_sum - observed_statistic - tolerance
-        )
-        return float(np.mean(extreme))
+def kruskal_wallis_test(groups: Dict[str, Sequence[float]]) -> Tuple[float, float]:
+    """Return the Kruskal-Wallis H statistic and p-value for independent groups."""
+    arrays = []
+    for values in groups.values():
+        array = np.asarray(values, dtype=float)
+        arrays.append(array[np.isfinite(array)])
+    arrays = [values for values in arrays if values.size]
+    if len(arrays) < 2:
+        raise ValueError("Kruskal-Wallis requires at least two non-empty groups.")
 
-    result = stats.wilcoxon(left, right, alternative="two-sided")
-    return float(cast(Tuple[float, float], result)[1])
+    combined = np.concatenate(arrays)
+    if np.all(combined == combined[0]):
+        return 0.0, 1.0
+
+    result = stats.kruskal(*arrays, nan_policy="omit")
+    return float(result.statistic), float(result.pvalue)
+
+
+def _dunn_p_values(groups: Dict[str, np.ndarray]) -> Dict[Tuple[str, str], float]:
+    """Return two-sided Dunn-test p-values for every independent group pair."""
+    methods = list(groups)
+    arrays = [groups[method] for method in methods]
+    sizes = [len(values) for values in arrays]
+    combined = np.concatenate(arrays)
+    ranks = stats.rankdata(combined)
+    mean_ranks: Dict[str, float] = {}
+    offset = 0
+    for method, size in zip(methods, sizes):
+        mean_ranks[method] = float(np.mean(ranks[offset : offset + size]))
+        offset += size
+
+    observation_count = len(combined)
+    tie_counts = np.unique(combined, return_counts=True)[1]
+    tie_correction = 1.0 - float(
+        np.sum(tie_counts**3 - tie_counts)
+        / (observation_count**3 - observation_count)
+    )
+    rank_variance = (
+        observation_count * (observation_count + 1) / 12 * tie_correction
+    )
+    p_values: Dict[Tuple[str, str], float] = {}
+    for first, second in combinations(methods, 2):
+        variance = rank_variance * (
+            1.0 / len(groups[first]) + 1.0 / len(groups[second])
+        )
+        if variance == 0:
+            p_value = 1.0
+        else:
+            z_score = (mean_ranks[first] - mean_ranks[second]) / np.sqrt(variance)
+            p_value = float(2.0 * stats.norm.sf(abs(z_score)))
+        p_values[_pair_key(first, second)] = p_value
+    return p_values
 
 
 def _holm_adjust(p_values: Sequence[float]) -> List[float]:
@@ -102,7 +131,7 @@ def analyze_metric_section(
     section: str,
     alpha: float = ALPHA,
 ) -> StatisticalComparison:
-    """Compare methods using matched seed replicates, never ensemble members."""
+    """Compare independent seed-level replicates, never ensemble members."""
     if "seed" not in results.columns:
         return StatisticalComparison(
             None, [], None, None, 0, "No seed identifiers are available."
@@ -115,6 +144,7 @@ def analyze_metric_section(
     selected[metric] = pd.to_numeric(selected[metric], errors="coerce")
     selected = selected.loc[
         selected["seed"].notna()
+        & selected["run"].notna()
         & selected[metric].notna()
         & np.isfinite(selected[metric].to_numpy(dtype=float))
     ]
@@ -125,21 +155,18 @@ def analyze_metric_section(
             None,
             None,
             0,
-            "No seed-level replicates; statistical tests require matched seeds.",
+            "No seed-level replicates are available for statistical testing.",
         )
 
     selected["seed"] = selected["seed"].astype(str)
-    method_order = list(selected["run"].drop_duplicates())
-    paired = selected.pivot_table(
-        index="seed",
-        columns="run",
-        values=metric,
-        aggfunc="mean",
-    ).reindex(columns=method_order)
-    methods = [
-        method for method in method_order if int(paired[method].count()) >= 2
-    ]
-    if len(methods) < 2:
+    selected["run"] = selected["run"].astype(str)
+    seed_level = selected.groupby(["run", "seed"], sort=False)[metric].mean()
+    groups = {
+        str(method): values.to_numpy(dtype=float)
+        for method, values in seed_level.groupby(level="run", sort=False)
+        if len(values) >= 2
+    }
+    if len(groups) < 2:
         return StatisticalComparison(
             None,
             [],
@@ -149,84 +176,62 @@ def analyze_metric_section(
             "At least two methods with two or more seed-level observations are required.",
         )
 
-    paired = paired[methods]
-    complete = paired.dropna()
-    n_complete = len(complete)
-    score_basis = complete if n_complete else paired
-    best_method = str(score_basis.mean().idxmax())
-
-    omnibus_name: Optional[str] = None
-    omnibus_p: Optional[float] = None
-    if n_complete >= 2:
-        if len(methods) == 2:
-            omnibus_name = "Wilcoxon"
-            omnibus_p = _paired_wilcoxon(
-                complete[methods[0]].to_numpy(dtype=float),
-                complete[methods[1]].to_numpy(dtype=float),
-            )
-        else:
-            omnibus_name = "Friedman"
-            values = complete.to_numpy(dtype=float)
-            if np.all(values == values[:, [0]]):
-                omnibus_p = 1.0
-            else:
-                omnibus_p = float(
-                    stats.friedmanchisquare(
-                        *(complete[method].to_numpy(dtype=float) for method in methods)
-                    ).pvalue
-                )
-
-    testable_pairs: List[Tuple[str, str]] = []
-    raw_p_values: List[float] = []
-    for first, second in combinations(methods, 2):
-        comparison = paired[[first, second]].dropna()
-        if len(comparison) < 2:
-            continue
-        p_value = _paired_wilcoxon(
-            comparison[first].to_numpy(dtype=float),
-            comparison[second].to_numpy(dtype=float),
+    best_method = max(groups, key=lambda method: float(np.mean(groups[method])))
+    n_observations = sum(len(values) for values in groups.values())
+    _, omnibus_p = kruskal_wallis_test(groups)
+    raw_pair_p_values = _dunn_p_values(groups)
+    adjusted_by_pair = {
+        pair: adjusted_p
+        for pair, adjusted_p in zip(
+            raw_pair_p_values,
+            _holm_adjust(list(raw_pair_p_values.values())),
         )
-        testable_pairs.append(_pair_key(first, second))
-        raw_p_values.append(p_value)
-
-    adjusted_p_values = _holm_adjust(raw_p_values)
-    adjusted_by_pair: Dict[Tuple[str, str], float] = dict(
-        zip(testable_pairs, adjusted_p_values)
-    )
+    }
     effects: List[MethodEffect] = []
-    for method in methods:
+    for method, values in groups.items():
         if method == best_method:
-            effects.append(MethodEffect(method, n_complete, 0.0, 0.0, 0.0, None, None))
+            effects.append(
+                MethodEffect(method, len(values), 0.0, 0.0, 0.0, None, None)
+            )
             continue
 
-        comparison = paired[[best_method, method]].dropna()
-        n = len(comparison)
-        if n < 2:
-            effects.append(MethodEffect(method, n, None, None, None, None, None))
-            continue
-
-        differences = comparison[method].to_numpy(dtype=float) - comparison[
-            best_method
-        ].to_numpy(dtype=float)
-        mean_difference = float(np.mean(differences))
-        standard_error = float(stats.sem(differences))
-        critical_value = float(stats.t.ppf(0.975, n - 1))
-        margin = critical_value * standard_error
+        best_values = groups[best_method]
+        mean_difference = float(np.mean(values) - np.mean(best_values))
+        best_variance_component = float(np.var(best_values, ddof=1) / len(best_values))
+        variance_component = float(np.var(values, ddof=1) / len(values))
+        standard_error_squared = best_variance_component + variance_component
         adjusted_p = adjusted_by_pair.get(_pair_key(best_method, method))
+        if standard_error_squared == 0:
+            ci_lower = ci_upper = mean_difference
+        else:
+            degrees_of_freedom = standard_error_squared**2 / (
+                best_variance_component**2 / (len(best_values) - 1)
+                + variance_component**2 / (len(values) - 1)
+            )
+            margin = float(
+                stats.t.ppf(1 - alpha / 2, degrees_of_freedom)
+                * np.sqrt(standard_error_squared)
+            )
+            ci_lower = mean_difference - margin
+            ci_upper = mean_difference + margin
         effects.append(
             MethodEffect(
                 method,
-                n,
+                len(values),
                 mean_difference,
-                mean_difference - margin,
-                mean_difference + margin,
+                ci_lower,
+                ci_upper,
                 adjusted_p,
                 adjusted_p < alpha if adjusted_p is not None else None,
             )
         )
 
     return StatisticalComparison(
-        best_method, effects, omnibus_name, omnibus_p, n_complete
+        best_method,
+        effects,
+        "Kruskal-Wallis",
+        omnibus_p,
+        n_observations,
     )
 
 
@@ -236,7 +241,7 @@ def plot_statistical_comparison(
     metrics: Sequence[str],
     section_order: Sequence[str],
 ) -> None:
-    """Save paired effect plots with omnibus and Holm-adjusted tests."""
+    """Save independent-sample effect plots with Holm-adjusted tests."""
     present_sections = [
         section for section in section_order if section in set(results["section"])
     ]
@@ -257,7 +262,12 @@ def plot_statistical_comparison(
         for section_index, section in enumerate(present_sections):
             axis = axes[metric_index, section_index]
             comparison = analyze_metric_section(results, metric, section)
-            axis.set_title(section.replace("_", " "))
+            axis.set_title(
+                section.replace("_", " "),
+                y=1.12,
+                fontsize=10,
+                fontweight="normal",
+            )
 
             if comparison.best_method is None:
                 axis.text(
@@ -310,11 +320,14 @@ def plot_statistical_comparison(
 
             omnibus_p = comparison.omnibus_p
             if comparison.omnibus_name is None or omnibus_p is None:
-                subtitle = f"n complete={comparison.n_complete}; omnibus unavailable"
+                subtitle = (
+                    f"n observations={comparison.n_observations}; "
+                    "omnibus unavailable"
+                )
             else:
                 subtitle = (
                     f"{comparison.omnibus_name} p={omnibus_p:.3g}; "
-                    f"n={comparison.n_complete}"
+                    f"n={comparison.n_observations}"
                 )
             axis.text(
                 0.5,
@@ -329,14 +342,14 @@ def plot_statistical_comparison(
             axis.set_yticks(positions)
             axis.set_yticklabels(labels)
             axis.invert_yaxis()
-            axis.set_xlabel(f"{metric}: mean difference vs best (95% t CI)")
+            axis.set_xlabel(f"{metric}: mean difference vs best (95% Welch t CI)")
             axis.grid(axis="x", alpha=0.2)
             axis.spines["top"].set_visible(False)
             axis.spines["right"].set_visible(False)
 
     figure.suptitle(
-        "Matched seed-level comparisons "
-        "(Friedman/Wilcoxon omnibus; all-pairs paired Wilcoxon, Holm-adjusted)",
+        "Independent seed-level comparisons "
+        "(Kruskal-Wallis; all-pairs Dunn, Holm-adjusted)",
         y=1.06,
     )
     figure.legend(

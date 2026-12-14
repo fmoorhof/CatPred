@@ -2,13 +2,13 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from scipy import stats
 
 from scripts.plot_analysis_logs import collect_results as collect_summary_results
 from scripts.plot_analysis_logs import plot_results as plot_summary_results
 from scripts.plot_analysis_logs_ensembles import collect_results as collect_ensemble_results
 from scripts.plot_analysis_logs_ensembles import plot_results as plot_ensemble_results
 from scripts.statistical_comparison import (
-    _paired_wilcoxon,
     analyze_metric_section,
     plot_statistical_comparison,
 )
@@ -39,21 +39,32 @@ def _write_analysis_log(path: Path, r2: float, spearman: float) -> None:
     )
 
 
-def test_comparison_uses_matched_seeds_and_holm_adjustment():
-    comparison = analyze_metric_section(_seeded_results(), "R2", "OVERALL")
+def test_comparison_uses_independent_seed_observations_and_holm_adjustment():
+    results = _seeded_results()
+    results["seed"] = results["run"] + "_" + results["seed"]
+
+    comparison = analyze_metric_section(results, "R2", "OVERALL")
 
     assert comparison.best_method == "best"
-    assert comparison.omnibus_name == "Friedman"
+    assert comparison.omnibus_name == "Kruskal-Wallis"
     assert comparison.omnibus_p is not None
     assert comparison.omnibus_p < 0.05
+    assert comparison.n_observations == 24
     tested_effects = [effect for effect in comparison.effects if effect.adjusted_p is not None]
     assert len(tested_effects) == 2
-    assert all(effect.adjusted_p == pytest.approx(0.0234375) for effect in tested_effects)
     assert all(
         effect.adjusted_p is not None and effect.adjusted_p < 0.05
         for effect in tested_effects
     )
     assert all(effect.n == 8 for effect in tested_effects)
+    assert all(effect.mean_difference is not None for effect in tested_effects)
+    assert all(
+        effect.mean_difference is not None
+        and effect.ci_lower is not None
+        and effect.ci_upper is not None
+        and effect.ci_lower <= effect.mean_difference <= effect.ci_upper
+        for effect in tested_effects
+    )
 
 
 def test_comparison_declines_inference_without_seed_replicates(tmp_path):
@@ -69,15 +80,60 @@ def test_comparison_declines_inference_without_seed_replicates(tmp_path):
     assert output_path.is_file()
 
 
-def test_exact_paired_wilcoxon_is_symmetric():
-    left = pd.Series([1.0, 2.0, 3.0, 4.0]).to_numpy()
-    right = pd.Series([0.0, 0.0, 0.0, 0.0]).to_numpy()
+def test_effect_confidence_interval_uses_welch_independent_samples():
+    results = pd.DataFrame(
+        [
+            {"seed": "a", "run": "lower", "section": "OVERALL", "R2": 1.0},
+            {"seed": "b", "run": "lower", "section": "OVERALL", "R2": 2.0},
+            {"seed": "c", "run": "lower", "section": "OVERALL", "R2": 3.0},
+            {"seed": "x", "run": "best", "section": "OVERALL", "R2": 3.0},
+            {"seed": "y", "run": "best", "section": "OVERALL", "R2": 5.0},
+            {"seed": "z", "run": "best", "section": "OVERALL", "R2": 7.0},
+        ]
+    )
 
-    assert _paired_wilcoxon(left, right) == pytest.approx(0.125)
-    assert _paired_wilcoxon(right, left) == pytest.approx(0.125)
+    comparison = analyze_metric_section(results, "R2", "OVERALL")
+    effect = next(item for item in comparison.effects if item.method == "lower")
+    degrees_of_freedom = 50 / 17
+    standard_error = (5 / 3) ** 0.5
+    margin = stats.t.ppf(0.975, degrees_of_freedom) * standard_error
+
+    assert effect.mean_difference == pytest.approx(-3.0)
+    assert effect.ci_lower == pytest.approx(-3.0 - margin)
+    assert effect.ci_upper == pytest.approx(-3.0 + margin)
 
 
-def test_friedman_returns_no_difference_when_every_seed_is_tied():
+def test_dunn_pairwise_tests_apply_holm_across_all_method_pairs():
+    rows = []
+    for method, values in (
+        ("low", (1.0, 2.0, 3.0)),
+        ("middle", (4.0, 5.0, 6.0)),
+        ("best", (7.0, 8.0, 9.0)),
+    ):
+        rows.extend(
+            {
+                "seed": f"{method}_{index}",
+                "run": method,
+                "section": "OVERALL",
+                "R2": value,
+            }
+            for index, value in enumerate(values)
+        )
+
+    comparison = analyze_metric_section(pd.DataFrame(rows), "R2", "OVERALL")
+    adjusted_p = {
+        effect.method: effect.adjusted_p
+        for effect in comparison.effects
+        if effect.adjusted_p is not None
+    }
+    near_raw_p = 2 * stats.norm.sf(3 / 5**0.5)
+    far_raw_p = 2 * stats.norm.sf(6 / 5**0.5)
+
+    assert adjusted_p["low"] == pytest.approx(3 * far_raw_p)
+    assert adjusted_p["middle"] == pytest.approx(2 * near_raw_p)
+
+
+def test_kruskal_dunn_returns_no_difference_for_identical_groups():
     rows = []
     for seed, score in (("seed_1", 0.4), ("seed_2", 0.6), ("seed_3", 0.5)):
         for method in ("a", "b", "c"):
@@ -87,7 +143,8 @@ def test_friedman_returns_no_difference_when_every_seed_is_tied():
 
     comparison = analyze_metric_section(pd.DataFrame(rows), "R2", "OVERALL")
 
-    assert comparison.omnibus_p == 1.0
+    assert comparison.omnibus_name == "Kruskal-Wallis"
+    assert comparison.omnibus_p == pytest.approx(1.0)
     assert all(
         effect.adjusted_p == 1.0
         for effect in comparison.effects

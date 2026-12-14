@@ -139,17 +139,17 @@ def main() -> None:
         default=None,
         help=(
             "Performance plot path; a statistical comparison plot is saved alongside it "
-            "(default: <run_dir>/seed_experiment_comparison.png)"
+            "(default: <run_dir>/performance.png)"
         ),
     )
     args = parser.parse_args()
 
     run_dir = args.run_dir.resolve()
-    output_path = (args.output or run_dir / "seed_experiment_comparison.png").resolve()
+    output_path = (args.output or run_dir / "performance.png").resolve()
     results = collect_results(run_dir)
     plot_results(results, output_path)
     statistics_path = output_path.with_name(
-        f"{output_path.stem}_statistical_comparison{output_path.suffix}"
+        f"{output_path.stem}_kruskal_wallis{output_path.suffix}"
     )
     plot_statistical_comparison(results, statistics_path, METRICS, SECTION_ORDER)
     seed_count = results["seed"].nunique()
