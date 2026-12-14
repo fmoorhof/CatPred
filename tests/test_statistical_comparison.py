@@ -57,12 +57,12 @@ def test_comparison_uses_independent_seed_observations_and_holm_adjustment():
         for effect in tested_effects
     )
     assert all(effect.n == 8 for effect in tested_effects)
-    assert all(effect.mean_difference is not None for effect in tested_effects)
+    assert all(effect.mean is not None for effect in tested_effects)
     assert all(
-        effect.mean_difference is not None
+        effect.mean is not None
         and effect.ci_lower is not None
         and effect.ci_upper is not None
-        and effect.ci_lower <= effect.mean_difference <= effect.ci_upper
+        and effect.ci_lower <= effect.mean <= effect.ci_upper
         for effect in tested_effects
     )
 
@@ -80,7 +80,7 @@ def test_comparison_declines_inference_without_seed_replicates(tmp_path):
     assert output_path.is_file()
 
 
-def test_effect_confidence_interval_uses_welch_independent_samples():
+def test_effect_confidence_intervals_use_each_methods_sample_variance():
     results = pd.DataFrame(
         [
             {"seed": "a", "run": "lower", "section": "OVERALL", "R2": 1.0},
@@ -94,13 +94,18 @@ def test_effect_confidence_interval_uses_welch_independent_samples():
 
     comparison = analyze_metric_section(results, "R2", "OVERALL")
     effect = next(item for item in comparison.effects if item.method == "lower")
-    degrees_of_freedom = 50 / 17
-    standard_error = (5 / 3) ** 0.5
-    margin = stats.t.ppf(0.975, degrees_of_freedom) * standard_error
+    expected_mean = 2.0
+    margin = stats.t.ppf(0.975, 2) / 3**0.5
 
-    assert effect.mean_difference == pytest.approx(-3.0)
-    assert effect.ci_lower == pytest.approx(-3.0 - margin)
-    assert effect.ci_upper == pytest.approx(-3.0 + margin)
+    assert effect.mean == pytest.approx(expected_mean)
+    assert effect.ci_lower == pytest.approx(expected_mean - margin)
+    assert effect.ci_upper == pytest.approx(expected_mean + margin)
+
+    best_effect = next(item for item in comparison.effects if item.method == "best")
+    best_margin = stats.t.ppf(0.975, 2) * (4 / 3) ** 0.5
+    assert best_effect.mean == pytest.approx(5.0)
+    assert best_effect.ci_lower == pytest.approx(5.0 - best_margin)
+    assert best_effect.ci_upper == pytest.approx(5.0 + best_margin)
 
 
 def test_dunn_pairwise_tests_apply_holm_across_all_method_pairs():

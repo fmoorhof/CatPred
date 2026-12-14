@@ -21,11 +21,11 @@ ALPHA = 0.05
 
 @dataclass(frozen=True)
 class MethodEffect:
-    """Difference in mean performance from the best method."""
+    """Mean performance and confidence interval of a method."""
 
     method: str
     n: int
-    mean_difference: Optional[float]
+    mean: Optional[float]
     ci_lower: Optional[float]
     ci_upper: Optional[float]
     adjusted_p: Optional[float]
@@ -189,36 +189,23 @@ def analyze_metric_section(
     }
     effects: List[MethodEffect] = []
     for method, values in groups.items():
-        if method == best_method:
-            effects.append(
-                MethodEffect(method, len(values), 0.0, 0.0, 0.0, None, None)
-            )
-            continue
-
-        best_values = groups[best_method]
-        mean_difference = float(np.mean(values) - np.mean(best_values))
-        best_variance_component = float(np.var(best_values, ddof=1) / len(best_values))
-        variance_component = float(np.var(values, ddof=1) / len(values))
-        standard_error_squared = best_variance_component + variance_component
-        adjusted_p = adjusted_by_pair.get(_pair_key(best_method, method))
-        if standard_error_squared == 0:
-            ci_lower = ci_upper = mean_difference
-        else:
-            degrees_of_freedom = standard_error_squared**2 / (
-                best_variance_component**2 / (len(best_values) - 1)
-                + variance_component**2 / (len(values) - 1)
-            )
-            margin = float(
-                stats.t.ppf(1 - alpha / 2, degrees_of_freedom)
-                * np.sqrt(standard_error_squared)
-            )
-            ci_lower = mean_difference - margin
-            ci_upper = mean_difference + margin
+        mean = float(np.mean(values))
+        standard_error = float(stats.sem(values))
+        margin = float(
+            stats.t.ppf(1 - alpha / 2, len(values) - 1) * standard_error
+        )
+        ci_lower = mean - margin
+        ci_upper = mean + margin
+        adjusted_p = (
+            None
+            if method == best_method
+            else adjusted_by_pair.get(_pair_key(best_method, method))
+        )
         effects.append(
             MethodEffect(
                 method,
                 len(values),
-                mean_difference,
+                mean,
                 ci_lower,
                 ci_upper,
                 adjusted_p,
@@ -241,7 +228,7 @@ def plot_statistical_comparison(
     metrics: Sequence[str],
     section_order: Sequence[str],
 ) -> None:
-    """Save independent-sample effect plots with Holm-adjusted tests."""
+    """Save method mean plots with confidence intervals and Holm-adjusted tests."""
     present_sections = [
         section for section in section_order if section in set(results["section"])
     ]
@@ -303,14 +290,14 @@ def plot_statistical_comparison(
                     )
 
                 if (
-                    effect.mean_difference is not None
+                    effect.mean is not None
                     and effect.ci_lower is not None
                     and effect.ci_upper is not None
                 ):
-                    lower_error = effect.mean_difference - effect.ci_lower
-                    upper_error = effect.ci_upper - effect.mean_difference
+                    lower_error = effect.mean - effect.ci_lower
+                    upper_error = effect.ci_upper - effect.mean
                     axis.errorbar(
-                        effect.mean_difference,
+                        effect.mean,
                         position,
                         xerr=np.array([[lower_error], [upper_error]]),
                         fmt="o",
@@ -338,11 +325,24 @@ def plot_statistical_comparison(
                 transform=axis.transAxes,
                 fontsize=8,
             )
-            axis.axvline(0, color="black", linestyle="--", linewidth=0.8, alpha=0.7)
+            best_effect = next(
+                effect
+                for effect in comparison.effects
+                if effect.method == comparison.best_method
+            )
+            for bound in (best_effect.ci_lower, best_effect.ci_upper):
+                if bound is not None:
+                    axis.axvline(
+                        bound,
+                        color="grey",
+                        linestyle="--",
+                        linewidth=0.8,
+                        alpha=0.7,
+                    )
             axis.set_yticks(positions)
             axis.set_yticklabels(labels)
             axis.invert_yaxis()
-            axis.set_xlabel(f"{metric}: mean difference vs best (95% Welch t CI)")
+            axis.set_xlabel(f"{metric}: mean (95% t CI)")
             axis.grid(axis="x", alpha=0.2)
             axis.spines["top"].set_visible(False)
             axis.spines["right"].set_visible(False)
